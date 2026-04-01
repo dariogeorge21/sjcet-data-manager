@@ -22,6 +22,8 @@ interface ProcessedRow {
 	validation_status: ValidationStatus
 }
 
+type SortKey = 'name' | 'admission_number' | 'email' | 'validation_status'
+
 const masterFile = ref<File | null>(null)
 const filteredFile = ref<File | null>(null)
 const processedRows = ref<ProcessedRow[]>([])
@@ -40,6 +42,18 @@ const columnSelection = reactive({
 	validation_status: true,
 })
 
+const filters = reactive({
+	name: '',
+	admission_number: '',
+	email: '',
+	validation_status: '' as '' | ValidationStatus,
+})
+
+const sortState = reactive({
+	key: 'name' as SortKey,
+	direction: 'asc' as 'asc' | 'desc',
+})
+
 const totals = computed(() => {
 	const total = processedRows.value.length
 	const valid = processedRows.value.filter((r) => r.validation_status === 'valid').length
@@ -53,6 +67,33 @@ const summaryText = computed(() => {
 })
 
 const hasData = computed(() => processedRows.value.length > 0)
+
+const filteredRows = computed(() => {
+	const nameFilter = filters.name.trim().toLowerCase()
+	const admissionFilter = filters.admission_number.trim().toLowerCase()
+	const emailFilter = filters.email.trim().toLowerCase()
+	const statusFilter = filters.validation_status
+
+	return processedRows.value.filter((row) => {
+		const matchesName = !nameFilter || row.name.toLowerCase().includes(nameFilter)
+		const matchesAdmission =
+			!admissionFilter || row.admission_number.toLowerCase().includes(admissionFilter)
+		const matchesEmail = !emailFilter || (row.email || '').toLowerCase().includes(emailFilter)
+		const matchesStatus = !statusFilter || row.validation_status === statusFilter
+		return matchesName && matchesAdmission && matchesEmail && matchesStatus
+	})
+})
+
+const displayRows = computed(() => {
+	const rows = [...filteredRows.value]
+	rows.sort((a, b) => {
+		const aVal = String((a as any)[sortState.key] ?? '').toLowerCase()
+		const bVal = String((b as any)[sortState.key] ?? '').toLowerCase()
+		const comparison = aVal.localeCompare(bVal, undefined, { sensitivity: 'base', numeric: true })
+		return sortState.direction === 'asc' ? comparison : -comparison
+	})
+	return rows
+})
 
 function normalizeId(id: string): string {
 	return id?.trim().toLowerCase()
@@ -223,6 +264,20 @@ function toggleValidation(option: 'requiresAt' | 'requiresDomain') {
 function toggleColumn(key: keyof typeof columnSelection) {
 	columnSelection[key] = !columnSelection[key]
 }
+
+function setSort(key: SortKey) {
+	if (sortState.key === key) {
+		sortState.direction = sortState.direction === 'asc' ? 'desc' : 'asc'
+	} else {
+		sortState.key = key
+		sortState.direction = 'asc'
+	}
+}
+
+function sortIndicator(key: SortKey): string {
+	if (sortState.key !== key) return '↕'
+	return sortState.direction === 'asc' ? '↑' : '↓'
+}
 </script>
 
 <template>
@@ -340,14 +395,46 @@ function toggleColumn(key: keyof typeof columnSelection) {
 				<table>
 					<thead>
 						<tr>
-							<th>Name</th>
-							<th>Admission Number</th>
-							<th>Email</th>
-							<th>Status</th>
+							<th>
+								<button class="sort-button" type="button" @click="setSort('name')">
+									<span>Name</span>
+									<span class="sort-indicator">{{ sortIndicator('name') }}</span>
+								</button>
+							</th>
+							<th>
+								<button class="sort-button" type="button" @click="setSort('admission_number')">
+									<span>Admission Number</span>
+									<span class="sort-indicator">{{ sortIndicator('admission_number') }}</span>
+								</button>
+							</th>
+							<th>
+								<button class="sort-button" type="button" @click="setSort('email')">
+									<span>Email</span>
+									<span class="sort-indicator">{{ sortIndicator('email') }}</span>
+								</button>
+							</th>
+							<th>
+								<button class="sort-button" type="button" @click="setSort('validation_status')">
+									<span>Status</span>
+									<span class="sort-indicator">{{ sortIndicator('validation_status') }}</span>
+								</button>
+							</th>
+						</tr>
+						<tr class="filter-row">
+							<th><input class="filter-input" v-model="filters.name" placeholder="Filter name" /></th>
+							<th><input class="filter-input" v-model="filters.admission_number" placeholder="Filter admission" /></th>
+							<th><input class="filter-input" v-model="filters.email" placeholder="Filter email" /></th>
+							<th>
+								<select class="filter-input" v-model="filters.validation_status">
+									<option value="">All statuses</option>
+									<option value="valid">Valid</option>
+									<option value="invalid">Invalid</option>
+								</select>
+							</th>
 						</tr>
 					</thead>
 					<tbody>
-						<tr v-for="row in processedRows" :key="row.admission_number">
+						<tr v-for="row in displayRows" :key="row.admission_number">
 							<td>{{ row.name }}</td>
 							<td>{{ row.admission_number }}</td>
 							<td>{{ row.email || '—' }}</td>
